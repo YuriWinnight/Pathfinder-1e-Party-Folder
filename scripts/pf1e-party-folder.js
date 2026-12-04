@@ -58,7 +58,7 @@ const PARTY_TOKEN_INDEX = `${PARTY_TOKEN_ASSET_ROOT}/index.json`;
 const PARTY_ICON = `${PARTY_TOKEN_ASSET_ROOT}/green-blank.webp`;
 const HERO_POINT_ICON = `modules/${MODULE_ID}/assets/pf2e-sheet/heads.webp`;
 const HERO_POINTS_MAX_DEFAULT = 3;
-const MODULE_VERSION_LABEL = "v2.2.11";
+const MODULE_VERSION_LABEL = "v2.2.15";
 
 function canManageMetagameSettings(user = game.user) {
   const assistantRole = CONST.USER_ROLES?.ASSISTANT ?? 3;
@@ -3682,6 +3682,42 @@ function buildTravel(members) {
   };
 }
 
+function getOverviewAttackGroups(actor) {
+  const attacks = [...(actor.items ?? [])].filter(item => item.type === "attack")
+    .sort((a, b) => (a.sort ?? 0) - (b.sort ?? 0));
+  if (!attacks.length) return [];
+  const rollData = actor.getRollData();
+  const sections = {
+    weapon: "PF1.AttackTypeWeaponPlural", natural: "PF1.AttackTypeNaturalPlural",
+    ability: "PF1.AttackTypeAbilityPlural", racialAbility: "PF1.AttackTypeRacialPlural",
+    item: "PF1.Items", misc: "PF1.Misc"
+  };
+  const groups = new Map(Object.keys(sections).map(type => [type, []]));
+  for (const item of attacks) {
+    const action = item.firstAction;
+    const rows = groups.get(item.system.subType) ?? groups.get("misc");
+    const label = (helper, enabled) => {
+      if (!enabled) return "";
+      try {
+        return String(Handlebars.helpers[helper](action, rollData, { hash: {} }) ?? "");
+      } catch (error) {
+        console.warn(MODULE_ID, item.name, helper, error);
+        return "";
+      }
+    };
+    rows.push({
+      id: item.id, name: item.name, img: item.img,
+      attacks: label("actionAttacks", action?.hasAttack),
+      damage: label("actionDamage", action?.hasDamage),
+      range: label("actionRange", action?.hasRange),
+      hasAction: Boolean(item.hasAction || item.getScriptCalls?.("use")?.length),
+      uses: item.isCharged ? `${item.system.uses?.value ?? 0} / ${item.system.uses?.max ?? 0}` : ""
+    });
+  }
+  return [...groups].filter(([, rows]) => rows.length)
+    .map(([type, rows]) => ({ label: game.i18n.localize(sections[type]), rows }));
+}
+
 function actorSummary(actor, heroPoints = {}) {
   const skills = collectSkills(actor);
   const investedSkills = skills
@@ -3699,6 +3735,7 @@ function actorSummary(actor, heroPoints = {}) {
     saves: getSaves(actor),
     perception: getSkillBonus(actor, "per"),
     investedSkills,
+    attackGroups: getOverviewAttackGroups(actor),
     senses: getSenses(actor),
     languages: getLanguages(actor),
     speed: getSpeed(actor),
@@ -4239,13 +4276,13 @@ const PARTY_TOKEN_CREATURES = [
 ];
 
 const PARTY_TOKEN_SYMBOLS = [
-  ["Трон", "throne chair"], ["Карта", "map"], ["Скрещённое оружие", "crossed weapons sword"], ["Корона", "crown"],
-  ["Книга", "book tome"], ["Зелье", "potion bottle"], ["Свиток", "scroll parchment"], ["Маска", "mask face"],
-  ["Украшения", "jewelry ring necklace"], ["Молот", "hammer tool"], ["Бомба", "bomb explosive"], ["Растение", "plant herb flower"],
-  ["Созвездие", "constellation stars"], ["Шляпа волшебника", "wizard hat magic"], ["Медальон", "medallion amulet artifact"], ["Доспех", "armor shield"],
-  ["Рука", "hand"], ["Череп", "skull death"], ["Знамя", "flag banner"], ["Шлем", "helmet helm"],
-  ["Капюшон", "hood cloak"], ["Шестерёнка", "gear cog mechanism"], ["Лагерь", "camp tent"], ["Еда", "food meal feast"],
-  ["Вопросительный знак", "question mark unknown"]
+  ["Рогатый шлем", "horned helmet"], ["Молот", "hammer"], ["Парные клинки", "paired blades"], ["Гомункул", "homunculus"],
+  ["Книга", "book tome"], ["Зелье", "potion bottle"], ["Кружка", "mug tankard"], ["Маска", "mask face"],
+  ["Рыба", "fish"], ["Дубина", "club"], ["Мясо", "meat"], ["Растение", "plant herb flower"],
+  ["Корень", "root"], ["Кошель", "purse pouch"], ["Окорок", "ham"], ["Бочка", "barrel"],
+  ["Рука", "hand"], ["Череп", "skull death"], ["Сумка", "bag"], ["Шлем", "helmet helm"],
+  ["Гриб", "mushroom"], ["Шестерёнка", "gear cog mechanism"], ["Пергамент", "parchment"], ["Мешок монет", "coin bag"],
+  ["Горн", "horn bugle"]
 ];
 
 function normalizePartyTokenSearch(value) {
@@ -4272,7 +4309,7 @@ function getPartyTokenMeta(path) {
   const variant = match[2].toLowerCase();
   let content = ["Штандарт", "banner standard"];
   if (variant === "blank") content = ["Пустой штандарт", "blank empty banner standard"];
-  else if (variant === "default") content = ["Корона", "crown royal default"];
+  else if (variant === "default") content = ["Гомункул", "homunculus default"];
   else {
     let index = Number(variant);
     if (folder === "symbols" && match[1].toLowerCase() === "silver" && index >= 31) index -= 30;
@@ -4839,6 +4876,7 @@ function metagameDialog(current = {}) {
 class PF1PartyActorSheet extends ActorSheet {
   constructor(...args) {
     super(...args);
+    this._openAttackGroups = new Set();
     this._stashQuantityState = new Map();
     this._stashQuantityTimers = new Map();
     this._openStashContainers = new Set();
@@ -4903,10 +4941,9 @@ class PF1PartyActorSheet extends ActorSheet {
     const members = getPartyMembers(this.actor, { ignorePermissions: metagame.observerViewForRestrictedMembers });
     const stash = this._withPendingStashQuantities(getStash(this.actor));
     const heroPoints = getHeroPoints(this.actor);
-    const liveStats = buildPartyStatsData(members, stash, heroPoints);
-    if (game.user.isGM && !getPublicPartySnapshot(this.actor)) schedulePublicPartySnapshotRefresh(this.actor);
     const publicStats = getPublicPartySnapshot(this.actor);
-    const rawStats = !game.user.isGM && publicStats?.members?.length ? publicStats : liveStats;
+    if (game.user.isGM && !publicStats) schedulePublicPartySnapshotRefresh(this.actor);
+    const rawStats = !game.user.isGM && publicStats?.members?.length ? publicStats : buildPartyStatsData(members, stash, heroPoints);
     const privateStats = applyPartyPrivacySettings(rawStats);
     const stats = game.user.isGM ? privateStats : applyMemberInformationMasks(privateStats);
     const folders = getPartyDisplayFolders(this.actor);
@@ -5016,6 +5053,7 @@ class PF1PartyActorSheet extends ActorSheet {
   activateListeners(html) {
     super.activateListeners(html);
 
+    this._activateAttackGroups(html[0]);
     document.querySelectorAll(".pf1-party-floating-stat-tooltip").forEach(tooltip => tooltip.remove());
     let floatingStatTooltip = null;
     const hideFloatingStatTooltip = () => {
@@ -5120,6 +5158,17 @@ class PF1PartyActorSheet extends ActorSheet {
     html.find(".pf1-party-name-input").on("blur", event => this._onPartyNameInput(event));
     html.find("[data-action]").on("click", event => this._onAction(event));
     html.find(".pf1-stash-search").on("input", event => this._filterStash(event.currentTarget.value, html));
+  }
+
+  _activateAttackGroups(root) {
+    for (const group of root.querySelectorAll("details.pf1-overview-attacks")) {
+      const key = JSON.stringify([group.dataset.actorId, group.dataset.group]);
+      group.open = this._openAttackGroups.has(key);
+      group.addEventListener("toggle", () => {
+        if (group.open) this._openAttackGroups.add(key);
+        else this._openAttackGroups.delete(key);
+      });
+    }
   }
 
   _onPartyTokenDragStart(event) {
@@ -5674,6 +5723,13 @@ class PF1PartyActorSheet extends ActorSheet {
     }
 
     switch (action) {
+      case "use-overview-attack": {
+        if (!actor || !userOwnsActor(actor) || !canRollPartyActor(this.actor, actor)
+          || !memberAppearsInView(this.actor, actor, "overview", { folderId: this._memberFolderId })) return;
+        const attack = actor.items.get(button.dataset.attackId);
+        if (attack?.type === "attack") await attack.use({ ev: event });
+        return;
+      }
       case "rename-party":
         await this._renameParty();
         break;

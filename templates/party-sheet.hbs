@@ -178,6 +178,28 @@
                   <button type="button" class="pf1-member-skill-tag" data-action="roll-skill" data-actor-id="{{../id}}" data-skill-id="{{id}}" title="Ранги: {{fmt ranks 0}}. Shift+клик: геройское очко +8 перед броском" {{#unless ../rollable}}disabled{{/unless}}>{{label}} {{signed bonus}}</button>
                 {{/each}}
               </div>
+              {{#each attackGroups}}
+                <details class="pf1-overview-attacks" data-actor-id="{{../id}}" data-group="{{label}}">
+                  <summary><i class="fas fa-chevron-right" aria-hidden="true"></i> {{label}} <small>({{rows.length}})</small></summary>
+                  <ul aria-label="{{label}}">
+                    {{#each rows}}
+                      <li>
+                        <img class="pf1-attack-icon" src="{{img}}" alt="">
+                        <div class="pf1-attack-details">
+                          <strong class="pf1-attack-name">{{name}}</strong>
+                          <div class="pf1-attack-stats">
+                            {{#if attacks}}<div><span><i class="fas fa-crosshairs" aria-hidden="true"></i> Атаки</span><strong>{{attacks}}</strong></div>{{/if}}
+                            {{#if damage}}<div><span><i class="fas fa-burst" aria-hidden="true"></i> Урон</span><strong>{{damage}}</strong></div>{{/if}}
+                            {{#if range}}<div><span><i class="fas fa-ruler-horizontal" aria-hidden="true"></i> Дистанция</span><strong>{{range}}</strong></div>{{/if}}
+                            {{#if uses}}<div><span><i class="fas fa-battery-half" aria-hidden="true"></i> Заряды</span><strong>{{uses}}</strong></div>{{/if}}
+                          </div>
+                        </div>
+                        {{#if hasAction}}<button type="button" title="Совершить атаку" aria-label="Совершить атаку: {{name}}" data-action="use-overview-attack" data-actor-id="{{../../id}}" data-attack-id="{{id}}" {{#unless ../../statistics.editable}}disabled{{/unless}}><i class="fas fa-dice-d20"></i></button>{{/if}}
+                      </li>
+                    {{/each}}
+                  </ul>
+                </details>
+              {{/each}}
               {{/if}}
             </div>
           </article>

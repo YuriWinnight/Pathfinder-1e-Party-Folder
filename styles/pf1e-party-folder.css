@@ -12855,3 +12855,94 @@ body > .pf1-party-floating-stat-tooltip :is(.span1, .span2, .span3, .tooltipcont
   white-space: normal;
   overflow-wrap: anywhere;
 }
+.window-app.pf1-party-folder .pf1-overview-attacks {
+  margin: .5rem 0 0;
+  color: var(--text-dark);
+}
+.pf1-overview-attacks > summary {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 24px;
+  cursor: pointer;
+  list-style: none;
+  font: bold 15px/1.2 var(--serif, Georgia, serif);
+  color: inherit;
+}
+.pf1-overview-attacks > summary::-webkit-details-marker { display: none; }
+.pf1-overview-attacks > summary i { font-size: 11px; }
+.pf1-overview-attacks[open] > summary i { transform: rotate(90deg); }
+.pf1-overview-attacks > summary small { font: 600 12px/1 var(--sans-serif, sans-serif); }
+.pf1-overview-attacks > summary:hover { color: var(--color-proficiency-expert, #171f69); }
+.pf1-overview-attacks > summary:focus-visible { outline: 1px solid currentColor; outline-offset: 1px; }
+.pf1-overview-attacks ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.pf1-overview-attacks li {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 7px;
+  margin: 0;
+  padding: 5px 0;
+}
+.pf1-overview-attacks li + li {
+  border-top: 1px solid var(--color-border, #9d9188);
+}
+.pf1-overview-attacks .pf1-attack-icon {
+  width: 40px;
+  height: 40px;
+  border: 1px solid var(--color-border, #9d9188);
+  border-radius: 2px;
+  object-fit: contain;
+}
+.pf1-attack-details {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.pf1-overview-attacks .pf1-attack-name {
+  font: 600 15px/1.2 var(--sans-serif, sans-serif);
+}
+.pf1-attack-stats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px;
+}
+.pf1-attack-stats > div {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: 1px;
+  margin-top: 2px;
+  min-width: 62px;
+  max-width: 100%;
+  padding: 2px 6px;
+  border: 1px solid var(--color-border, #9d9188);
+  border-radius: 2px;
+  background: rgba(130, 120, 110, .06);
+  text-align: center;
+}
+.pf1-attack-stats span {
+  font: 700 12px/1.1 var(--sans-serif-condensed, var(--sans-serif, sans-serif));
+}
+.pf1-attack-stats strong {
+  min-width: 0;
+  color: var(--color-proficiency-expert, #171f69);
+  font: 700 16px/1 var(--sans-serif, sans-serif);
+}
+.pf1-overview-attacks button {
+  width: 30px;
+  height: 30px;
+  margin: 0;
+  padding: 0;
+  border: 1px solid currentColor;
+  border-radius: 2px;
+  color: var(--color-proficiency-expert, #171f69);
+  background: transparent;
+  font-size: 16px;
+}
+.pf1-overview-attacks button i {
+  margin: 0;
+}

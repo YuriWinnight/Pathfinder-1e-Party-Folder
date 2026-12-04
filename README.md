@@ -1,5 +1,22 @@
 # PF1e Party Folder
 
+## Changes in version 2.2.15
+
+- Collapse Overview attack groups by default. Each heading shows a disclosure arrow and the attack count, and keeps its open state when the party sheet rerenders.
+
+## Changes in version 2.2.14
+
+- Tighten Overview attack rows and use saving-throw-style labels with distinct icons above each value.
+
+## Changes in version 2.2.13
+
+- Present Overview attacks as a readable list with larger icons and names. Each attack uses the same stat badges as the combat checks above it and only shows applicable parameters.
+
+## Changes in version 2.2.12
+
+- Show each member's Combat attacks below their Overview skills, using PF1's attack, damage and range calculations. Owners and the GM can use an attack directly.
+- Correct the gallery names and search terms for 17 banner symbols across all colors.
+
 ## Changes in version 2.2.11
 
 - Merge indexed partial item-sheet updates into existing PF1 arrays before saving temporary stash documents, preserving change targets, IDs and fields not submitted by the form.
