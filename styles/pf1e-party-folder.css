@@ -3607,6 +3607,7 @@ a.pf1-folder-open-party-button.is-circle .pf1-folder-open-party-icon img {
   padding: 0 !important;
 }
 
+.pf1-coin-recipients img,
 .window-app.pf1-party-folder .pf1-portraits-circle .pf1-party-member-portrait img,
 .window-app.pf1-party-folder .pf1-portraits-circle .pf1-small-member-card img,
 .window-app.pf1-party-folder .pf1-portraits-circle .pf1-activity-row img {
@@ -5841,6 +5842,7 @@ a.pf1-folder-open-party-button.is-circle .pf1-folder-open-party-icon img {
   object-fit: cover !important;
 }
 
+.pf1-coin-recipients img,
 .window-app.pf1-party-folder .pf1-portraits-circle .pf1-small-member-card img,
 .window-app.pf1-party-folder .pf1-portraits-circle .pf1-activity-row img,
 .window-app.pf1-party-folder .pf1-portraits-circle .pf1-inventory-member-card .pf1-small-member-content img {
@@ -12946,3 +12948,53 @@ body > .pf1-party-floating-stat-tooltip :is(.span1, .span2, .span3, .tooltipcont
 .pf1-overview-attacks button i {
   margin: 0;
 }
+
+.window-app.pf1-party-folder button.pf1-stash-chat {
+  display: inline-flex;
+  flex: 0 0 1.5rem;
+  width: 1.5rem;
+  height: 1.5rem;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  border: none;
+  background: transparent;
+  cursor: pointer;
+}
+.pf1-stash-chat:is(:hover, :focus-visible) img { filter: brightness(1.3); }
+.pf1-coin-split-window {
+  min-width: min(340px, 100vw);
+  min-height: min(260px, 100vh);
+  max-width: 100vw;
+  max-height: 100vh;
+}
+.pf1-coin-split-window :is(.window-content, .dialog-content, .pf1-coin-split) {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: hidden;
+}
+.pf1-coin-split-window :is(.dialog-content, .pf1-coin-split) { flex: 1 1 0; }
+.pf1-coin-split-window :is(.dialog-buttons, .pf1-coin-modes, .pf1-coin-split > p) { flex: none; }
+.pf1-coin-modes, .pf1-coin-modes label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.pf1-coin-modes { gap: 20px; margin: 6px 0; }
+.pf1-coin-recipients {
+  min-height: 0;
+  overflow-y: auto;
+}
+.pf1-coin-recipients[hidden] { display: none; }
+.pf1-coin-recipients label {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  padding: 4px;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+.pf1-coin-recipients label:has(:checked) { background: rgba(57, 123, 92, .16); }
+.pf1-coin-recipients img { border: 0; background: white; }

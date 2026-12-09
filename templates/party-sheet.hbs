@@ -432,7 +432,7 @@
                     <div class="pf1-stash-item pf1-party-item {{#if emptyStack}}is-empty-stack{{/if}} {{#if isContainer}}is-container{{/if}} {{#if containerOpen}}is-container-open{{/if}}" data-item-id="{{stashId}}" data-search="{{search}}" draggable="true">
                       <div class="pf1-stash-item-name{{#unless hasCharges}} pf1-stash-name-wide{{/unless}}">
                         {{#if isContainer}}<button type="button" class="pf1-stash-container-toggle" data-action="toggle-stash-container" data-item-id="{{stashId}}" aria-expanded="{{containerOpen}}" title="Показать содержимое"><i class="fas {{#if containerOpen}}fa-chevron-down{{else}}fa-chevron-right{{/if}}"></i></button>{{/if}}
-                        <img src="{{img}}" alt="{{name}}">
+                        <button type="button" class="pf1-stash-chat" data-action="post-stash-item" data-item-id="{{stashId}}" title="Показать в чате" aria-label="Показать в чате: {{name}}"><img src="{{img}}" alt="" draggable="false"></button>
                         <span>{{name}}</span>
                       </div>
                       <div class="pf1-stash-charges">{{#if hasCharges}}<label title="Заряды за один предмет"><input aria-label="Текущие заряды" type="number" min="0" {{#if chargesMax}}max="{{chargesMax}}"{{/if}} step="1" class="pf1-stash-field" data-field="charges" data-item-id="{{stashId}}" value="{{charges}}">{{#if chargesMax}}<span>/</span><span>{{chargesMax}}</span>{{/if}}</label>{{/if}}</div>
@@ -455,7 +455,10 @@
                         <div class="pf1-stash-container-contents" data-container-stash-id="{{stashId}}">
                           {{#each containerItems}}
                             <div class="pf1-stash-container-item" data-container-stash-id="{{../stashId}}" data-item-id="{{itemId}}" data-search="{{search}}" draggable="true">
-                              <div class="pf1-stash-container-item-name{{#unless hasCharges}} pf1-stash-name-wide{{/unless}}"><img src="{{img}}" alt="{{name}}"><span>{{name}}</span></div>
+                              <div class="pf1-stash-container-item-name{{#unless hasCharges}} pf1-stash-name-wide{{/unless}}">
+                                <button type="button" class="pf1-stash-chat" data-action="post-stash-item" data-item-id="{{../stashId}}" data-container-item-id="{{itemId}}" title="Показать в чате" aria-label="Показать в чате: {{name}}"><img src="{{img}}" alt="" draggable="false"></button>
+                                <span>{{name}}</span>
+                              </div>
                               <div class="pf1-stash-charges">{{#if hasCharges}}<label title="Заряды за один предмет"><input aria-label="Текущие заряды" type="number" min="0" {{#if chargesMax}}max="{{chargesMax}}"{{/if}} step="1" class="pf1-stash-container-field" data-field="charges" data-container-stash-id="{{../stashId}}" data-item-id="{{itemId}}" value="{{charges}}">{{#if chargesMax}}<span>/</span><span>{{chargesMax}}</span>{{/if}}</label>{{/if}}</div>
                               <label class="pf1-stash-price pf1-stash-container-item-price" title="Наведи или нажми, чтобы изменить цену за штуку"><input type="text" class="pf1-stash-container-field" data-field="price" data-container-stash-id="{{../stashId}}" data-item-id="{{itemId}}" data-price-each="{{priceEach}}" data-price-total="{{priceGp}}" value="{{priceGp}}"><span>зм</span></label>
                               <span class="pf1-stash-quantity pf1-stash-container-item-quantity" title="Кнопки меняют количество">

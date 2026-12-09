@@ -1,5 +1,19 @@
 # PF1e Party Folder
 
+## Changes in version 2.2.18
+
+- Match the size and top-centered crop of circular stash portraits in the coin distribution dialog.
+
+## Changes in version 2.2.17
+
+- Open the coin distribution dialog at 500 by 380 pixels with a native resize handle. Scroll the recipients independently and keep the chosen size when switching modes.
+
+## Changes in version 2.2.16
+
+- Split coins between all eligible members or a selection of portraits, keeping remainders in the stash.
+- Post public PF1 item cards by clicking stash icons, including items in containers.
+- Handle Item Piles vault drops directly. Verify the destination stack before requesting removal through Item Piles.
+
 ## Changes in version 2.2.15
 
 - Collapse Overview attack groups by default. Each heading shows a disclosure arrow and the attack count, and keeps its open state when the party sheet rerenders.

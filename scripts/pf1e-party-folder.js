@@ -58,7 +58,7 @@ const PARTY_TOKEN_INDEX = `${PARTY_TOKEN_ASSET_ROOT}/index.json`;
 const PARTY_ICON = `${PARTY_TOKEN_ASSET_ROOT}/green-blank.webp`;
 const HERO_POINT_ICON = `modules/${MODULE_ID}/assets/pf2e-sheet/heads.webp`;
 const HERO_POINTS_MAX_DEFAULT = 3;
-const MODULE_VERSION_LABEL = "v2.2.15";
+const MODULE_VERSION_LABEL = "v2.2.18";
 
 function canManageMetagameSettings(user = game.user) {
   const assistantRole = CONST.USER_ROLES?.ASSISTANT ?? 3;
@@ -3083,6 +3083,108 @@ async function moveInlineStashContainerContentToTopLevel(partyActor, data, event
   return true;
 }
 
+const pendingPileWithdrawals = new Set();
+
+function getSourcePile(item) {
+  const source = item?.parent;
+  if (source?.documentName !== "Actor") return null;
+  const flags = game.itempiles?.API?.getActorFlagData?.(source)
+    ?? source.token?.flags?.["item-piles"]?.data ?? source.flags?.["item-piles"]?.data;
+  return flags?.enabled ? flags : null;
+}
+
+function canWithdrawPileItem(source, flags) {
+  if (!flags?.enabled || flags.type === "merchant") return false;
+  if (game.user.isGM) return true;
+  if (flags.locked || flags.closed) return false;
+  if (source.isOwner) return true;
+  return flags.type === "vault" && flags.vaultAccess?.some(access =>
+    access.items?.withdraw && access.uuid && fromUuidSync(access.uuid)?.isOwner);
+}
+
+async function withdrawPileItem(party, item, containerId = null) {
+  const api = game.itempiles?.API;
+  const source = item.parent;
+  const allowed = () => party.isOwner && source !== party && api?.removeItems
+    && canWithdrawPileItem(source, getSourcePile(item));
+  if (!allowed()) {
+    ui.notifications.warn("Перенос из Item Piles недоступен. Проверьте права на выдачу предметов и на тайник партии.");
+    return false;
+  }
+  if (pendingPileWithdrawals.has(party.id)) {
+    ui.notifications.warn("Дождитесь завершения предыдущего переноса из Item Piles.");
+    return false;
+  }
+  pendingPileWithdrawals.add(party.id);
+  try {
+    const available = getItemQuantity(item);
+    const quantity = available > 1 ? await dialogPromise({
+      title: "Перенести в тайник партии",
+      content: `<label>${escapeHTML(getItemDisplayName(item))}<input name="quantity" type="number" min="1" max="${available}" step="1" value="${available}"></label>`,
+      buttons: {
+        ok: { label: "Перенести", callback: html => Number(html.find('[name="quantity"]').val()) },
+        cancel: { label: "Отмена", callback: () => null }
+      }
+    }) : available;
+    if (quantity == null) return false;
+    const current = source.items.get(item.id);
+    if (!current || !allowed() || !Number.isInteger(quantity) || quantity <= 0 || quantity > getItemQuantity(current)) {
+      ui.notifications.warn("Не удалось подтвердить количество или доступ к предмету в Item Piles.");
+      return false;
+    }
+    const raw = setItemQuantity(current.toObject(), quantity);
+    if (raw.flags?.[MODULE_ID]) delete raw.flags[MODULE_ID][STASH_TRANSFER_FLAG];
+    const entry = normalizeItemForStash(raw);
+    const context = containerId ? getInlineStashContainerContext(party, containerId) : null;
+    if (containerId && !context) return false;
+    const stash = context?.stash ?? getStash(party);
+    const inserted = context ? prepareContainerContentSource(entry.data, context.inventory) : entry;
+    if (!inserted) return false;
+    if (context) {
+      context.inventory.push(inserted);
+      context.containerSource.system.inventoryItems = context.inventory;
+      stash.items[context.containerIndex] = buildStashItemEntry(stash.items[context.containerIndex], context.containerSource);
+    } else stash.items.push(entry);
+
+    // A party stash lives in flags, not in the actor's embedded inventory.
+    await setStash(party, stash);
+    const locate = stash => {
+      const rows = context ? stash.items.find(row => row.stashId === containerId)?.data?.system?.inventoryItems : stash.items;
+      const index = rows?.findIndex(row => context ? row._id === inserted._id : row.stashId === entry.stashId) ?? -1;
+      return { rows, index, data: context ? rows?.[index] : rows[index]?.data };
+    };
+    const saved = locate(getStash(party)).data;
+    if (!saved || getItemQuantity(saved) !== quantity) {
+      ui.notifications.error("Запись в тайник не подтверждена. Исходный предмет не списан.");
+      return false;
+    }
+    const live = source.items.get(item.id);
+    const removed = live && allowed() && getItemQuantity(live) >= quantity
+      ? await api.removeItems(source, [{ _id: current.id, quantity }]) : false;
+    if (removed === false) {
+      const latest = getStash(party);
+      const { rows, index, data } = locate(latest);
+      if (index >= 0 && JSON.stringify(data) === JSON.stringify(saved)) {
+        rows.splice(index, 1);
+        await setStash(party, latest);
+      }
+      ui.notifications.warn("Item Piles отменил перенос предмета.");
+      return false;
+    }
+    if (!Array.isArray(removed) || !removed.length) {
+      ui.notifications.warn("Item Piles не подтвердил списание. Предмет сохранён в тайнике партии. Проверьте исходную стопку.");
+      return false;
+    }
+    return true;
+  } catch (error) {
+    console.error(MODULE_ID, "Item Piles withdrawal", error);
+    ui.notifications.error("Не удалось подтвердить перенос. Проверьте оба тайника перед повторной попыткой.");
+    return false;
+  } finally {
+    pendingPileWithdrawals.delete(party.id);
+  }
+}
+
 async function storeDroppedItemInStashContainer(partyActor, containerStashId, data, event) {
   data = normalizeStashDropData(data);
   if (!partyActor || data?.type !== "Item" || !containerStashId) return false;
@@ -3125,6 +3227,7 @@ async function storeDroppedItemInStashContainer(partyActor, containerStashId, da
   } else {
     const containedItem = data?.containerId && data?.itemId ? await getDroppedContainerContent(data) : null;
     sourceItemDocument = containedItem ?? (data.uuid ? await fromUuid(data.uuid) : null);
+    if (getSourcePile(sourceItemDocument)) return withdrawPileItem(partyActor, sourceItemDocument, containerStashId);
     source = sourceItemDocument ?? data.data;
   }
 
@@ -3267,6 +3370,7 @@ async function storeDroppedItemInPartyStash(partyActor, data, event) {
 
   const containedItem = data?.containerId && data?.itemId ? await getDroppedContainerContent(data) : null;
   const item = containedItem ?? (data.uuid ? await fromUuid(data.uuid) : null);
+  if (getSourcePile(item)) return withdrawPileItem(partyActor, item);
   const itemSource = item ?? data.data;
   if (!itemSource) {
     ui.notifications.warn("Не удалось прочитать предмет.");
@@ -3391,6 +3495,24 @@ function getStashItemDescriptionHTML(source) {
   const raw = gprop(source, "system.description.unidentified")
     ?? gprop(source, "data.data.description.unidentified") ?? "";
   return String(raw && typeof raw === "object" ? raw.value ?? "" : raw);
+}
+
+async function postStashItemCard(party, stashId, containerItemId) {
+  const context = containerItemId ? getInlineStashContainerContext(party, stashId, containerItemId) : null;
+  const source = containerItemId ? context?.inventory[context.itemIndex]
+    : getStash(party).items.find(row => row.stashId === stashId)?.data;
+  if (!source) return ui.notifications.warn("Предмет больше не находится в тайнике.");
+  const name = isItemIdentified(source) ? getItemDisplayName(source)
+    : getUnidentifiedItemName(source) || "Неопознанный предмет";
+  const img = getRuImprovementsIdentificationImage(source, getPartyMetagameSettings(party).replaceUnidentifiedStashIcons);
+  const description = await TextEditor.enrichHTML(getStashItemDescriptionHTML(source), {
+    async: true, secrets: false, relativeTo: party, rollData: party.getRollData?.() ?? {}
+  });
+  // Only public fields belong in chat, even if the GM posts the card.
+  const content = await renderTemplate("systems/pf1/templates/chat/item-card.hbs", {
+    actor: { id: party.id }, item: { img, type: source.type }, name, description
+  });
+  return ChatMessage.create({ speaker: ChatMessage.getSpeaker({ actor: party }), content, flags: { core: { canPopout: true } } });
 }
 
 async function enrichStashDescriptions(view, partyActor) {
@@ -4227,14 +4349,15 @@ function dialogPromise({ title, content, buttons, defaultButton = "ok", render =
         callback: html => resolve(button.callback ? button.callback(html) : true)
       };
     }
-    new Dialog({
+    const dialog = new Dialog({
       title,
       content,
       buttons: wrappedButtons,
       default: defaultButton,
-      render,
+      render: html => render?.(html, dialog),
       close: () => resolve(null)
-    }, options).render(true);
+    }, options);
+    dialog.render(true);
   });
 }
 
@@ -4367,6 +4490,47 @@ function partyTokenGalleryDialog(paths) {
       close: () => finish(null)
     }, { width: 860, height: 680, resizable: true });
     app.render(true);
+  });
+}
+
+function chooseCurrencyRecipients(members) {
+  const portraits = members.map(actor => `
+    <label><img src="${escapeHTML(actor.img || PARTY_ICON)}" alt="">
+      <span>${escapeHTML(getPartyMemberName(actor))}</span>
+      <input type="checkbox" name="recipient" value="${escapeHTML(actor.id)}">
+    </label>`).join("");
+  return dialogPromise({
+    title: "Распределить монеты",
+    options: {
+      classes: ["dialog", "pf1-coin-split-window"],
+      resizable: true,
+      width: Math.min(500, window.innerWidth || 500),
+      height: Math.min(380, window.innerHeight || 380)
+    },
+    content: `<form class="pf1-coin-split">
+      <div class="pf1-coin-modes">
+        <label><input type="radio" name="mode" value="all" checked> Все (${members.length})</label>
+        <label><input type="radio" name="mode" value="selected"> Выборочно</label>
+      </div>
+      <div class="pf1-coin-recipients" hidden>${portraits}</div>
+      <p>Монеты каждого номинала делятся поровну. Остаток останется в тайнике.</p>
+    </form>`,
+    render: html => {
+      const root = html[0];
+      const form = root.querySelector(".pf1-coin-split");
+      form.addEventListener("change", () => {
+        const all = form.elements.mode.value === "all";
+        form.querySelector(".pf1-coin-recipients").hidden = all;
+        root.querySelector('button[data-button="ok"]').disabled = !all && !form.querySelector('[name="recipient"]:checked');
+      });
+    },
+    buttons: {
+      ok: { label: "Распределить", callback: html => {
+        const form = new FormData(html[0].querySelector(".pf1-coin-split"));
+        return form.get("mode") === "all" ? members.map(actor => actor.id) : form.getAll("recipient");
+      } },
+      cancel: { label: "Отмена", callback: () => null }
+    }
   });
 }
 
@@ -5191,6 +5355,17 @@ class PF1PartyActorSheet extends ActorSheet {
     dataTransfer.setData("application/json", payload);
   }
 
+  // Item Piles vaults dispatch to the topmost window directly, without a DOM drop.
+  async onDropData(data) {
+    if (data?.type !== "Item" || !data.uuid) return false;
+    const item = await fromUuid(data.uuid);
+    if (item?.documentName !== "Item" || !getSourcePile(item)) {
+      ui.notifications.warn("Не удалось найти исходный предмет в Item Piles.");
+      return false;
+    }
+    return withdrawPileItem(this.actor, item);
+  }
+
   async _onDrop(event) {
     const nativeEvent = event.originalEvent ?? event;
     if (nativeEvent?._pf1PartyStashHandled) return;
@@ -5228,7 +5403,7 @@ class PF1PartyActorSheet extends ActorSheet {
 
 
   _onStashItemDragStart(event) {
-    if ($(event.target).closest("button, input, label").length) {
+    if ($(event.target).closest("button:not(.pf1-stash-chat), input, label").length) {
       event.preventDefault();
       return;
     }
@@ -5252,7 +5427,7 @@ class PF1PartyActorSheet extends ActorSheet {
 
   _onStashContainerItemDragStart(event) {
     const nativeEvent = event.originalEvent ?? event;
-    if ($(nativeEvent.target).closest("button, input, label, [data-action]").length) {
+    if ($(nativeEvent.target).closest("input, label, [data-action]:not(.pf1-stash-chat), button:not(.pf1-stash-chat)").length) {
       nativeEvent.preventDefault();
       return;
     }
@@ -5809,6 +5984,9 @@ class PF1PartyActorSheet extends ActorSheet {
       case "subtract-currency":
         await this._changeCurrency("subtract");
         break;
+      case "post-stash-item":
+        await postStashItemCard(this.actor, button.dataset.itemId, button.dataset.containerItemId);
+        break;
       case "split-currency":
         await this._splitCurrency();
         break;
@@ -6075,18 +6253,19 @@ class PF1PartyActorSheet extends ActorSheet {
   }
 
   async _splitCurrency() {
-    const members = getPartyViewMembers(this.actor, "stash", { folderId: this._memberFolderId }).filter(actor => actor.testUserPermission(game.user, "OWNER"));
-    if (!members.length) return ui.notifications.warn("Нет доступных участников партии для распределения монет.");
-
-    const stash = getStash(this.actor);
-    const hasCoins = Object.keys(CURRENCY_META).some(coin => toNumber(stash.currency[coin], 0) > 0);
+    const eligible = () => getPartyViewMembers(this.actor, "stash", { folderId: this._memberFolderId })
+      .filter(actor => actor.testUserPermission(game.user, "OWNER"));
+    const available = eligible();
+    if (!available.length) return ui.notifications.warn("Нет доступных участников партии для распределения монет.");
+    const { currency } = getStash(this.actor);
+    const hasCoins = Object.keys(CURRENCY_META).some(coin => toNumber(currency[coin], 0) > 0);
     if (!hasCoins) return ui.notifications.warn("В тайнике нет монет для распределения.");
 
-    const confirmed = await Dialog.confirm({
-      title: "Распределить монеты",
-      content: `<p>Распределить монеты поровну между доступными участниками партии (${members.length}) без конвертации номиналов? Остаток останется в тайнике.</p>`
-    });
-    if (!confirmed) return;
+    const selected = await chooseCurrencyRecipients(available);
+    if (!selected?.length) return;
+    const members = eligible().filter(actor => selected.includes(actor.id));
+    if (members.length !== selected.length) return ui.notifications.warn("Состав группы или права доступа изменились. Выберите получателей заново.");
+    const stash = getStash(this.actor);
 
     const shareCurrency = { pp: 0, gp: 0, sp: 0, cp: 0 };
     const remainderCurrency = { pp: 0, gp: 0, sp: 0, cp: 0 };
@@ -6096,8 +6275,9 @@ class PF1PartyActorSheet extends ActorSheet {
       remainderCurrency[coin] = amount - shareCurrency[coin] * members.length;
     }
     for (const actor of members) await addCurrencyToActor(actor, shareCurrency);
-    stash.currency = remainderCurrency;
-    await setStash(this.actor, stash);
+    const updated = getStash(this.actor);
+    updated.currency = remainderCurrency;
+    await setStash(this.actor, updated);
     ui.notifications.info("Монеты распределены между участниками партии без конвертации номиналов.");
   }
 
