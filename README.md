@@ -1,5 +1,9 @@
 # PF1e Party Folder
 
+## Changes in version 2.2.19
+
+- Preserve each viewer's own inventory and sidebar scroll positions when the stash refreshes after a deletion.
+
 ## Changes in version 2.2.18
 
 - Match the size and top-centered crop of circular stash portraits in the coin distribution dialog.

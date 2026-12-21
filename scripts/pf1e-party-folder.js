@@ -58,7 +58,7 @@ const PARTY_TOKEN_INDEX = `${PARTY_TOKEN_ASSET_ROOT}/index.json`;
 const PARTY_ICON = `${PARTY_TOKEN_ASSET_ROOT}/green-blank.webp`;
 const HERO_POINT_ICON = `modules/${MODULE_ID}/assets/pf2e-sheet/heads.webp`;
 const HERO_POINTS_MAX_DEFAULT = 3;
-const MODULE_VERSION_LABEL = "v2.2.18";
+const MODULE_VERSION_LABEL = "v2.2.19";
 
 function canManageMetagameSettings(user = game.user) {
   const assistantRole = CONST.USER_ROLES?.ASSISTANT ?? 3;
@@ -106,7 +106,6 @@ const PARTY_SCROLL_SELECTORS = [
   ".pf1-party-body > .tab[data-tab='stash']",
   ".pf1-party-stash-layout",
   ".pf1-party-stash-main",
-  ".pf1-stash-inventory-list",
   ".pf1-party-exploration-main",
   ".pf1-party-overview-box"
 ];
@@ -5055,6 +5054,9 @@ class PF1PartyActorSheet extends ActorSheet {
       width: 760,
       height: 760,
       resizable: true,
+      // Foundry snapshots each client's stash just before replacing the sheet.
+      // Keep these out of the delayed PARTY_SCROLL_SELECTORS restores.
+      scrollY: [".pf1-stash-inventory-list", ".pf1-party-stash-layout > .pf1-party-side"],
       tabs: [
         { navSelector: ".pf1-party-primary-tabs", contentSelector: ".pf1-party-body", initial: "overview" },
         { navSelector: ".pf1-party-overview-tabs", contentSelector: ".pf1-overview-content", initial: "languages" }
